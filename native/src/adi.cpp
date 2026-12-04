@@ -323,7 +323,7 @@ bool run_bench(const std::string &binary_path,
 
     std::vector<double> work;
     work.reserve(iters);
-    double parse_total = 0, work_total = 0;
+    double parse_total = 0, work_total = 0, switch_total = 0, otp_total = 0;
     for (int i = 0; i < iters; ++i) {
       LoadedState ls;
       auto p0 = clock::now();
@@ -331,9 +331,12 @@ bool run_bench(const std::string &binary_path,
         return false;
       auto p1 = clock::now();
       m.switch_device(ckpt, ls.host_uuid, std::move(ls.fs));
+      auto p1b = clock::now();
       auto [mid, otp] = m.request_otp();
       auto p2 = clock::now();
       parse_total += ms(p1 - p0);
+      switch_total += ms(p1b - p1);
+      otp_total += ms(p2 - p1b);
       double w = ms(p2 - p1);
       work_total += w;
       work.push_back(w);
@@ -343,6 +346,8 @@ bool run_bench(const std::string &binary_path,
     std::sort(work.begin(), work.end());
     out.parse_avg_ms = parse_total / iters;
     out.work_avg_ms = work_total / iters;
+    out.switch_avg_ms = switch_total / iters;
+    out.otp_avg_ms = otp_total / iters;
     out.work_min_ms = work.front();
     out.work_p50_ms = work[work.size() / 2];
     out.work_p99_ms = work[(work.size() * 99) / 100];

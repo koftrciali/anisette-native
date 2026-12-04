@@ -120,6 +120,8 @@ int main(int argc, char **argv) {
     std::cout << "checkpoint     (ms) : " << r.checkpoint_ms << '\n';
     std::cout << "parse/op       (ms) : " << r.parse_avg_ms << '\n';
     std::cout << "work/op avg    (ms) : " << r.work_avg_ms << '\n';
+    std::cout << "  switch/op    (ms) : " << r.switch_avg_ms << '\n';
+    std::cout << "  otp/op       (ms) : " << r.otp_avg_ms << '\n';
     std::cout << "work/op min    (ms) : " << r.work_min_ms << '\n';
     std::cout << "work/op p50    (ms) : " << r.work_p50_ms << '\n';
     std::cout << "work/op p99    (ms) : " << r.work_p99_ms << '\n';

@@ -30,6 +30,8 @@ struct BenchResult {
   double checkpoint_ms = 0; // one-time checkpoint
   double parse_avg_ms = 0;  // per op: load_state (JSON parse + FS build)
   double work_avg_ms = 0;   // per op: switch_device + request_otp (native hot path)
+  double switch_avg_ms = 0; // per op: switch_device (restore + load_state)
+  double otp_avg_ms = 0;    // per op: request_otp (guest execution)
   double work_min_ms = 0;
   double work_p50_ms = 0;
   double work_p99_ms = 0;
