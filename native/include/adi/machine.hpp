@@ -93,11 +93,12 @@ private:
   friend class Machine;
 };
 
-// ---- Codex tarafından yazılır: mekanik import'lar (stubs.rs +
-// runtime.rs::import'ın kolay kolları). İsim tanınırsa out'u doldurup true
-// döndürür; tanınmazsa false (o zaman Machine, xpc_call ve kontrol-akışı
-// kollarını dener). a[0..5] = arg'lar. ----
-bool stubs_call(Machine &m, const std::string &name, const uint64_t a[6],
-                uint64_t &out);
+// OS/CoreFoundation import handlers (stubs.cpp). Each import is a distinct
+// native function; the GOT is bound straight to its address (no per-call
+// string dispatch). stub_imports(): symbol name -> handler address.
+// stub_error_entry(): the "error" (errno cell) handler address.
+#include <map>
+const std::map<std::string, uint64_t> &stub_imports();
+uint64_t stub_error_entry();
 
 } // namespace adi
