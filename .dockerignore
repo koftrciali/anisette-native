@@ -1,0 +1,12 @@
+**/node_modules
+**/build
+**/build-release
+**/*.db
+**/*.db-journal
+**/*.log
+.git
+.github
+docker
+native/assets/local/*.x86_64
+native/assets/local/CoreADI*
+native/bin

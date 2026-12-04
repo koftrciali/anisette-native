@@ -1,0 +1,18 @@
+{
+  "name": "anisette-native-lb",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Load balancer + C++ worker pool for the native (Unicorn-free) macOS ADI anisette server",
+  "license": "GPL-2.0-only",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "plist": "^3.1.0",
+    "sequelize": "^6.37.5",
+    "sqlite3": "^5.1.7",
+    "ws": "^8.18.1"
+  }
+}

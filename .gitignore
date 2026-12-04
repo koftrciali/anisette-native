@@ -1,0 +1,30 @@
+# build
+native/build/
+native/build-release/
+*.o
+*.a
+compile_commands.json
+
+# node
+lb/node_modules/
+npm-debug.log*
+
+# runtime / data
+*.db
+*.db-journal
+*.log
+
+# secrets & proprietary assets (NEVER commit)
+native/bin/
+native/assets/local/*.x86_64
+native/assets/local/*.dll
+native/assets/local/*.so
+native/assets/local/CoreADI*
+**/adi.pb
+**/*.adi.pb
+temp_mail_accs.json
+
+# editor
+.vscode/
+.idea/
+*.swp

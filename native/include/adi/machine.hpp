@@ -1,0 +1,103 @@
+#pragma once
+// Native çalışan adid makinesi: Mach-O'yu yükler, bilinen importları doğrudan
+// native GOT fonksiyonlarına, bilinmeyenleri fallback trampoline'e bağlar, %gs
+// ayarlar, adid'i boot eder, XPC üzerinden ADI komutlarını
+// (is_provisioned/request_otp/routing) çalıştırır.
+// crates/adi-macos/src/{runtime,adi,xpc,stubs,state}.rs native portu.
+//
+// Bellek modeli: segmentler ve sabit bölgeler guest VA == host VA olacak
+// şekilde mmap(MAP_FIXED) edilir; dolayısıyla bir guest adresi doğrudan geçerli
+// bir host işaretçisidir ve read_mem/write_mem birer memcpy'dir.
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "adi/filesystem.hpp"
+#include "adi/heap.hpp"
+#include "adi/macho.hpp"
+
+namespace adi {
+
+struct Checkpoint;
+
+class Machine {
+public:
+  explicit Machine(const Binary &binary); // yükler + direct GOT + %gs
+  ~Machine();
+  Machine(const Machine &) = delete;
+  Machine &operator=(const Machine &) = delete;
+
+  // --- yüksek seviye (adi.cpp) ---
+  // adi.pb state'ini FS'e yükler + host_uuid'i ayarlar (boot'tan ÖNCE
+  // çağrılır).
+  void load_state(const std::array<std::uint8_t, 16> &host_uuid, FileSystem fs);
+  void boot(); // entry -> runloop -> sentetik XPC peer
+  Checkpoint checkpoint();
+  void restore(const Checkpoint &checkpoint);
+  void switch_device(const Checkpoint &checkpoint,
+                     const std::array<std::uint8_t, 16> &host_uuid,
+                     FileSystem fs);
+  bool is_machine_provisioned(); // OP_IS_PROVISIONED (dsid -2)
+  uint64_t routing();            // OP_GET_ROUTING
+  std::vector<std::uint8_t>
+  start_provisioning(const std::vector<std::uint8_t> &spim);
+  void finish_provisioning(const std::vector<std::uint8_t> &ptm,
+                           const std::vector<std::uint8_t> &tk);
+  void cancel_provisioning();
+  void set_routing(std::uint64_t routing);
+  // (mid, otp) ham baytlar — OP_REQUEST_OTP. MD-M=base64(mid), MD=base64(otp).
+  std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>> request_otp();
+
+  // --- import handler yardımcıları (stubs.cpp ve xpc.cpp bunları kullanır) ---
+  // Guest belleği doğrudan erişilebilir (MAP_FIXED). Hata sınır-dışı erişimde
+  // std::runtime_error fırlatır.
+  static uint64_t read_u64(uint64_t addr);
+  static void write_u64(uint64_t addr, uint64_t value);
+  static void read_mem(uint64_t addr, void *dst, std::size_t n);
+  static void write_mem(uint64_t addr, const void *src, std::size_t n);
+  static std::string read_cstr(uint64_t addr, std::size_t max = 4096);
+
+  // Arena ayırıcılar (bump). scratch: geçici; object: XPC/CF nesne tutamakları.
+  uint64_t scratch_alloc(uint64_t size);
+  uint64_t object_alloc(uint64_t size);
+
+  Heap &heap();
+  FileSystem &fs();
+
+  uint64_t
+  errno_cell() const; // errno'nun guest adresi ("error" importu bunu döndürür)
+  uint64_t set_errno(int code); // errno hücresine yazar, u64::MAX (-1) döndürür
+  const std::array<std::uint8_t, 16> &host_uuid() const;
+
+  void stop_runloop(); // CFRunLoopRun -> boot sürücüsüne longjmp
+
+  // xpc.cpp ve adi.cpp'nin eriştiği iç durum (pimpl).
+  struct Impl;
+  Impl &impl();
+
+private:
+  std::unique_ptr<Impl> impl_;
+};
+
+// Post-boot, cihazsız temel durum. Üye ayrıntıları uygulama içindir.
+struct Checkpoint {
+  struct Data;
+  std::shared_ptr<const Data> data;
+
+private:
+  explicit Checkpoint(std::shared_ptr<const Data> d) : data(std::move(d)) {}
+  friend class Machine;
+};
+
+// ---- Codex tarafından yazılır: mekanik import'lar (stubs.rs +
+// runtime.rs::import'ın kolay kolları). İsim tanınırsa out'u doldurup true
+// döndürür; tanınmazsa false (o zaman Machine, xpc_call ve kontrol-akışı
+// kollarını dener). a[0..5] = arg'lar. ----
+bool stubs_call(Machine &m, const std::string &name, const uint64_t a[6],
+                uint64_t &out);
+
+} // namespace adi
