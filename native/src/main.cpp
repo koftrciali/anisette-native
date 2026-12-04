@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -58,14 +59,27 @@ bool identifier(const std::string &s, std::array<std::uint8_t, 16> &out,
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc < 3 || argc > 4) {
-    std::cerr << "usage: adi-otp <adi.pb> <identifier> [binary]\n";
+  // optional: --bench N  (warm hot-path benchmark). Parse + strip it.
+  int bench_iters = 0;
+  std::vector<std::string> args;
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--bench" && i + 1 < argc) {
+      bench_iters = std::atoi(argv[++i]);
+      if (bench_iters < 1)
+        bench_iters = 1;
+    } else {
+      args.push_back(std::move(a));
+    }
+  }
+  if (args.size() < 2 || args.size() > 3) {
+    std::cerr << "usage: adi-otp <adi.pb> <identifier> [binary] [--bench N]\n";
     return 1;
   }
 
-  std::ifstream input(argv[1], std::ios::binary);
+  std::ifstream input(args[0].c_str(), std::ios::binary);
   if (!input) {
-    std::cerr << "cannot open " << argv[1] << '\n';
+    std::cerr << "cannot open " << args[0] << '\n';
     return 1;
   }
   std::string contents((std::istreambuf_iterator<char>(input)), {});
@@ -88,13 +102,34 @@ int main(int argc, char **argv) {
 
   std::string error;
   std::array<std::uint8_t, 16> id{};
-  if (!identifier(argv[2], id, error)) {
+  if (!identifier(args[1], id, error)) {
     std::cerr << error << '\n';
     return 1;
   }
 
   const std::string binary =
-      argc == 4 ? argv[3] : "assets/local/CoreADI-26.x86_64";
+      args.size() == 3 ? args[2] : "assets/local/CoreADI-26.x86_64";
+  if (bench_iters > 0) {
+    adi::BenchResult r;
+    if (!adi::run_bench(binary, state, id, bench_iters, r, error)) {
+      std::cerr << error << '\n';
+      return 1;
+    }
+    std::cout << "iters               : " << r.iters << '\n';
+    std::cout << "cold boot      (ms) : " << r.boot_ms << '\n';
+    std::cout << "checkpoint     (ms) : " << r.checkpoint_ms << '\n';
+    std::cout << "parse/op       (ms) : " << r.parse_avg_ms << '\n';
+    std::cout << "work/op avg    (ms) : " << r.work_avg_ms << '\n';
+    std::cout << "work/op min    (ms) : " << r.work_min_ms << '\n';
+    std::cout << "work/op p50    (ms) : " << r.work_p50_ms << '\n';
+    std::cout << "work/op p99    (ms) : " << r.work_p99_ms << '\n';
+    std::cout << "total/op       (ms) : " << r.total_avg_ms << '\n';
+    std::cout << "throughput  (ops/s) : " << r.ops_per_sec << '\n';
+    std::cout << "first MD-M          : " << r.first.md_m << '\n';
+    std::cout << "first RINFO         : " << r.first.rinfo << '\n';
+    return 0;
+  }
+
   adi::Headers headers;
   if (!adi::generate_headers(binary, state, id, headers, error)) {
     std::cerr << error << '\n';

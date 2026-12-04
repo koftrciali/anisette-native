@@ -1,6 +1,8 @@
 // Boot + wire komutları (adi.rs) + üst düzey generate_headers.
 #include "adi/adi.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <stdexcept>
 
@@ -285,6 +287,73 @@ bool generate_headers(const std::string &binary_path,
     error = e.what();
   } catch (...) {
     error = "unknown error while generating headers";
+  }
+  return false;
+}
+
+
+bool run_bench(const std::string &binary_path,
+               const std::vector<std::uint8_t> &adi_pb_json,
+               const std::array<std::uint8_t, 16> &identifier, int iters,
+               BenchResult &out, std::string &error) {
+  using clock = std::chrono::steady_clock;
+  auto ms = [](clock::duration d) {
+    return std::chrono::duration<double, std::milli>(d).count();
+  };
+  try {
+    if (iters < 1)
+      iters = 1;
+    Binary binary = Binary::open(binary_path);
+    LoadedState ls0;
+    if (!load_state(adi_pb_json, identifier, ls0, error))
+      return false;
+
+    Machine m(binary);
+    auto t0 = clock::now();
+    m.load_state(ls0.host_uuid, ls0.fs); // copy: keep ls0.fs for reuse
+    m.boot();
+    auto t1 = clock::now();
+    Checkpoint ckpt = m.checkpoint();
+    auto t2 = clock::now();
+
+    out = BenchResult{};
+    out.iters = iters;
+    out.boot_ms = ms(t1 - t0);
+    out.checkpoint_ms = ms(t2 - t1);
+
+    std::vector<double> work;
+    work.reserve(iters);
+    double parse_total = 0, work_total = 0;
+    for (int i = 0; i < iters; ++i) {
+      LoadedState ls;
+      auto p0 = clock::now();
+      if (!load_state(adi_pb_json, identifier, ls, error))
+        return false;
+      auto p1 = clock::now();
+      m.switch_device(ckpt, ls.host_uuid, std::move(ls.fs));
+      auto [mid, otp] = m.request_otp();
+      auto p2 = clock::now();
+      parse_total += ms(p1 - p0);
+      double w = ms(p2 - p1);
+      work_total += w;
+      work.push_back(w);
+      if (i == 0)
+        out.first = Headers{base64_encode(otp), base64_encode(mid), m.routing()};
+    }
+    std::sort(work.begin(), work.end());
+    out.parse_avg_ms = parse_total / iters;
+    out.work_avg_ms = work_total / iters;
+    out.work_min_ms = work.front();
+    out.work_p50_ms = work[work.size() / 2];
+    out.work_p99_ms = work[(work.size() * 99) / 100];
+    out.total_avg_ms = out.parse_avg_ms + out.work_avg_ms;
+    out.ops_per_sec = out.total_avg_ms > 0 ? 1000.0 / out.total_avg_ms : 0;
+    error.clear();
+    return true;
+  } catch (const std::exception &e) {
+    error = e.what();
+  } catch (...) {
+    error = "unknown error during benchmark";
   }
   return false;
 }
