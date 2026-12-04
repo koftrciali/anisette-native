@@ -11,6 +11,7 @@ bool Heap::init(uint64_t start, uint64_t size, std::string &error) {
   free_.clear();
   used_.clear();
   free_.emplace(start, size);
+  hwm_ = start;
   error.clear();
   return true;
 }
@@ -43,6 +44,8 @@ bool Heap::allocate(uint64_t size, uint64_t alignment, uint64_t &address,
     if (end < limit)
       free_.emplace(end, limit - end);
     used_.emplace(addr, size);
+    if (end > hwm_)
+      hwm_ = end;
     address = addr;
     error.clear();
     return true;

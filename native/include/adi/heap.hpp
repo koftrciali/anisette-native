@@ -26,9 +26,19 @@ public:
                 std::string &error);
   bool release(uint64_t address, std::string &error);
 
+  // Monotonic high-water mark: the highest heap address ever handed out since
+  // init() (never lowered by release). restore() uses it to copy back only the
+  // touched prefix of the 16 MiB heap instead of the whole region.
+  uint64_t high_water() const { return hwm_; }
+  void raise_high_water(uint64_t h) {
+    if (h > hwm_)
+      hwm_ = h;
+  }
+
 private:
   std::map<uint64_t, uint64_t> free_; // start -> len
   std::map<uint64_t, uint64_t> used_; // start -> len
+  uint64_t hwm_ = 0;                  // monotonic high-water mark
 };
 
 } // namespace adi

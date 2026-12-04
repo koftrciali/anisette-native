@@ -296,9 +296,21 @@ void Machine::restore(const Checkpoint &checkpoint) {
   if (!checkpoint.data)
     throw std::runtime_error("empty checkpoint");
   const auto &d = *checkpoint.data;
-  for (const auto &r : d.regions)
-    write_mem(r.first, r.second.data(), r.second.size());
+  // Only the [REG_HEAP, high-water] prefix of the 16 MiB heap can differ from the
+  // checkpoint: everything above was never allocated, so it still matches. Copy
+  // just that prefix; other regions (small) are copied whole.
+  const uint64_t heap_hwm = impl_->heap->high_water();
+  for (const auto &r : d.regions) {
+    uint64_t n = r.second.size();
+    if (r.first == REG_HEAP) {
+      uint64_t used = heap_hwm > REG_HEAP ? heap_hwm - REG_HEAP : 0;
+      if (used < n)
+        n = used;
+    }
+    write_mem(r.first, r.second.data(), n);
+  }
   *impl_->heap = d.heap;
+  impl_->heap->raise_high_water(heap_hwm); // stay monotonic across restores
   impl_->scratch_cur = d.scratch_cur;
   impl_->object_cur = d.object_cur;
   impl_->errno_cell = d.errno_cell;
