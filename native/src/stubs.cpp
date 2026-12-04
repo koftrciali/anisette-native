@@ -3,6 +3,7 @@
 // switch, no trampoline). stub_imports() exposes name -> address so the loader
 // binds each symbol straight to its handler. Guest and host share the System V
 // AMD64 calling convention, so the guest calls these as plain C functions.
+#include "adi/fnv.hpp"
 #include "adi/machine_internal.hpp"
 
 #include <algorithm>
@@ -78,16 +79,20 @@ uint64_t h_gethostuuid(Machine &m, const uint64_t a[6]) {
 }
 uint64_t h_getenv(Machine &m, const uint64_t a[6]) {
   std::string key = Machine::read_cstr(a[0]), v;
-  if (key == "HOME")
-    v = "/Users/aditest\0";
-  else if (key == "USER")
-    v = "aditest\0";
-  else if (key == "TMPDIR")
-    v = "/tmp/\0";
-  else
+  switch (fnv1a_hash(key)) {
+  case "HOME"_fh:
+    v = "/Users/aditest";
+    break;
+  case "USER"_fh:
+    v = "aditest";
+    break;
+  case "TMPDIR"_fh:
+    v = "/tmp/";
+    break;
+  default:
     return 0;
-  // std::string assignment from a C string omits its terminator; append it.
-  v.push_back('\0');
+  }
+  v.push_back('\0'); // NUL terminator the guest expects
   auto p = m.scratch_alloc(v.size());
   Machine::write_mem(p, v.data(), v.size());
   return p;

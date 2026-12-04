@@ -1,4 +1,5 @@
 #include "adi/base64.hpp"
+#include "adi/fnv.hpp"
 #include "adi/machine.hpp"
 #include "adi/machine_internal.hpp"
 #include "adi/state.hpp"
@@ -20,6 +21,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+using adi::fnv1a_hash;
+using adi::operator"" _fh;
 
 namespace {
 using Json = nlohmann::json;
@@ -202,7 +206,7 @@ Json process_provision_request(adi::Machine &machine,
         !request.at("op").is_string())
       throw std::runtime_error("request must include op");
     const auto op = request.at("op").get<std::string>();
-    if (op == "start") {
+    if (fnv1a_hash(op) == "start"_fh) {
       if (!request.contains("spim") || !request.at("spim").is_string())
         throw std::runtime_error("start request must include base64 spim");
       auto spim = adi::base64_decode(request.at("spim").get<std::string>());
@@ -211,7 +215,7 @@ Json process_provision_request(adi::Machine &machine,
       auto cpim = machine.start_provisioning(*spim);
       return Json{{"ok", true}, {"cpim", adi::base64_encode(cpim)}};
     }
-    if (op == "finish") {
+    if (fnv1a_hash(op) == "finish"_fh) {
       finish = true;
       if (!request.contains("ptm") || !request.at("ptm").is_string() ||
           !request.contains("tk") || !request.at("tk").is_string() ||
@@ -279,7 +283,8 @@ void serve_provision_client(int client, adi::Machine &machine,
 } // namespace
 
 int main(int argc, char **argv) {
-  const bool provision = argc >= 2 && std::string(argv[1]) == "--provision";
+  const bool provision =
+      argc >= 2 && fnv1a_hash(std::string(argv[1])) == "--provision"_fh;
   if ((!provision && (argc < 2 || argc > 3)) ||
       (provision && (argc < 3 || argc > 4))) {
     std::cerr << "usage: adi-serve <host:port> [CoreADI binary]\n"

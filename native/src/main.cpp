@@ -1,5 +1,6 @@
 #include "adi/adi.hpp"
 #include "adi/base64.hpp"
+#include "adi/fnv.hpp"
 
 #include <array>
 #include <cctype>
@@ -58,13 +59,16 @@ bool identifier(const std::string &s, std::array<std::uint8_t, 16> &out,
 }
 } // namespace
 
+using adi::fnv1a_hash;
+using adi::operator"" _fh;
+
 int main(int argc, char **argv) {
   // optional: --bench N  (warm hot-path benchmark). Parse + strip it.
   int bench_iters = 0;
   std::vector<std::string> args;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
-    if (a == "--bench" && i + 1 < argc) {
+    if (fnv1a_hash(a) == "--bench"_fh && i + 1 < argc) {
       bench_iters = std::atoi(argv[++i]);
       if (bench_iters < 1)
         bench_iters = 1;

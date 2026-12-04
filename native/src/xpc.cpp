@@ -1,6 +1,7 @@
 // adid XPC/CF contract — native port of xpc.rs. Each import is its own handler;
 // xpc_imports() maps symbol -> handler address so the GOT is bound directly to
 // it (no per-call string dispatch). See import_guard in machine_internal.hpp.
+#include "adi/fnv.hpp"
 #include "adi/machine_internal.hpp"
 
 #include <cstring>
@@ -184,9 +185,17 @@ uint64_t x_sectask_create(Machine &m, const uint64_t[6]) {
 uint64_t x_sectask_ent(Machine &m, const uint64_t a[6]) {
   auto &I = m.impl();
   auto it = I.objects.find(a[1]);
-  bool match = it != I.objects.end() && it->second.kind == XpcObject::String &&
-               (it->second.str == "adi-client" ||
-                it->second.str == "com.apple.private.adid");
+  bool match = false;
+  if (it != I.objects.end() && it->second.kind == XpcObject::String) {
+    switch (fnv1a_hash(it->second.str)) {
+    case "adi-client"_fh:
+    case "com.apple.private.adid"_fh:
+      match = true;
+      break;
+    default:
+      break;
+    }
+  }
   return match ? xpc_object(m, XpcObject{XpcObject::String, {}, "1", {}})
                : value(m, "kCFBooleanTrue");
 }
@@ -251,26 +260,35 @@ uint64_t x_cfurl_copyprop(Machine &m, const uint64_t a[6]) {
       break;
     }
   uint64_t output;
-  if (key == "kCFURLIsDirectoryKey")
+  switch (fnv1a_hash(key)) {
+  case "kCFURLIsDirectoryKey"_fh:
     output = value(m, is_dir ? "kCFBooleanTrue" : "kCFBooleanFalse");
-  else if (key == "kCFURLIsHiddenKey")
+    break;
+  case "kCFURLIsHiddenKey"_fh:
     output = value(m, "kCFBooleanFalse");
-  else if (key == "kCFURLFileSecurityKey" || key == "kCFURLTypeIdentifierKey")
+    break;
+  case "kCFURLFileSecurityKey"_fh:
+  case "kCFURLTypeIdentifierKey"_fh:
     output = m.object_alloc(32);
-  else
+    break;
+  default:
     return 0;
+  }
   Machine::write_u64(a[2], output);
   return 1;
 }
 uint64_t x_objc_msgsend(Machine &m, const uint64_t a[6]) {
   std::string sel = Machine::read_cstr(a[1]);
-  if (sel == "processInfo")
+  switch (fnv1a_hash(sel)) {
+  case "processInfo"_fh:
     return m.object_alloc(256);
-  if (sel == "operatingSystem")
+  case "operatingSystem"_fh:
     return 0x1a;
-  if (sel == "isOperatingSystemAtLeastVersion:")
+  case "isOperatingSystemAtLeastVersion:"_fh:
     return 1;
-  throw std::runtime_error("unsupported Objective-C selector");
+  default:
+    throw std::runtime_error("unsupported Objective-C selector");
+  }
 }
 } // namespace
 

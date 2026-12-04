@@ -1,6 +1,8 @@
 // crates/adi-macos/src/macho.rs + lib.rs::Binary portu (C++17, native).
 #include "adi/macho.hpp"
 
+#include "adi/fnv.hpp"
+
 #include <array>
 #include <cstring>
 #include <fstream>
@@ -130,7 +132,7 @@ void bind_stream(Image &self, const std::uint8_t *d, std::size_t len,
           invalid("bad bind segment");
         const Segment &s = self.segments[segment];
         uint64_t end;
-        if (s.name == "__PAGEZERO" || symbol.empty() ||
+        if (fnv1a_hash(s.name) == "__PAGEZERO"_fh || symbol.empty() ||
             __builtin_add_overflow(seg_offset, 8ull, &end) || end > s.size) {
           invalid("binding outside segment");
         }

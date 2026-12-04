@@ -1,5 +1,6 @@
 // In-process Mach-O loader + direct import GOT + unknown-import fallback.
 // runtime.rs (Env/Runtime/import) native portu.
+#include "adi/fnv.hpp"
 #include "adi/machine_internal.hpp"
 
 #include <sys/mman.h>
@@ -188,7 +189,7 @@ Machine::Machine(const Binary &binary) : impl_(std::make_unique<Impl>()) {
   // Segmentler (vmaddr'larına, RWX; __PAGEZERO ve boş atlanır).
   const auto &bytes = binary.bytes();
   for (const auto &s : binary.image().segments) {
-    if (s.name == "__PAGEZERO" || s.size == 0)
+    if (fnv1a_hash(s.name) == "__PAGEZERO"_fh || s.size == 0)
       continue;
     map_fixed(s.address, s.size, RWX, I.maps);
     if (s.file_size)
@@ -288,8 +289,14 @@ Checkpoint Machine::checkpoint() {
   snap(REG_OBJECT, REG_ARENA_SIZE);
   snap(REG_SCRATCH, REG_ARENA_SIZE);
   for (const auto &s : impl_->binary->image().segments)
-    if (s.name == "__DATA" || s.name == "__DATA_CONST")
+    switch (fnv1a_hash(s.name)) {
+    case "__DATA"_fh:
+    case "__DATA_CONST"_fh:
       snap(s.address, s.size);
+      break;
+    default:
+      break;
+    }
   d->heap = *impl_->heap;
   d->scratch_cur = impl_->scratch_cur;
   d->object_cur = impl_->object_cur;

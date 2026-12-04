@@ -1,4 +1,5 @@
 // Mach-O GOT entries point directly at these native import functions.
+#include "adi/fnv.hpp"
 #include "adi/machine_internal.hpp"
 
 #include <algorithm>
@@ -109,10 +110,14 @@ uint64_t import_address(const std::string &name) {
       ADDRESS("write", write),
   };
 #undef ADDRESS
-  if (name == "error")
+  switch (fnv1a_hash(name)) {
+  case "error"_fh:
     return stub_error_entry();
-  if (name == "CFRunLoopRun")
+  case "CFRunLoopRun"_fh:
     return reinterpret_cast<uint64_t>(&imports::runloop_run);
+  default:
+    break;
+  }
   static const std::set<std::string> supported = {
       "arc4random",
       "chmod",

@@ -1,4 +1,7 @@
 #include "adi/filesystem.hpp"
+
+#include "adi/fnv.hpp"
+
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -16,14 +19,22 @@ bool FileSystem::valid_path(const std::string &p) {
   if (p.empty() || p[0] != '/' || p.size() > 4096 ||
       p.find('\0') != std::string::npos)
     return false;
-  if (p == "/")
+  if (p.size() == 1 && fnv1a_hash(p) == "/"_fh) // collision-proof at len 1
     return true;
   std::size_t start = 1;
   while (start <= p.size()) {
     auto end = p.find('/', start);
     auto part = p.substr(start, end == std::string::npos ? end : end - start);
-    if (part.empty() || part == "." || part == "..")
+    // Hashing the traversal guard cannot weaken it: "." and ".." always hash
+    // to their own value and stay rejected; a collision could only over-reject.
+    if (part.empty()) return false;
+    switch (fnv1a_hash(part)) {
+    case "."_fh:
+    case ".."_fh:
       return false;
+    default:
+      break;
+    }
     if (end == std::string::npos)
       break;
     start = end + 1;
