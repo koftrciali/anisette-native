@@ -148,93 +148,74 @@ uint64_t h_malloc(Machine &m, const uint64_t a[6]) {
   return address;
 }
 
-// Thin per-import entry the GOT points at directly. `H` is a compile-time
-// template argument, so each instantiation is its own function (its own
-// address) and the compiler inlines H into it: no runtime dispatch.
-template <uint64_t (*H)(Machine &, const uint64_t *)>
-uint64_t guard(uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
-               uint64_t a5) {
-  Machine &m = *active_machine();
-  const uint64_t a[6] = {a0, a1, a2, a3, a4, a5};
-  try {
-    return H(m, a);
-  } catch (const std::exception &e) {
-    guest_fault(std::string("native import: ") + e.what());
-  }
-  return 0;
-}
-
-template <uint64_t (*H)(Machine &, const uint64_t *)> uint64_t entry() {
-  return reinterpret_cast<uint64_t>(&guard<H>);
-}
 } // namespace
 
 // "error" symbol (errno cell), bound directly too.
-uint64_t stub_error_entry() { return entry<h_error>(); }
+uint64_t stub_error_entry() { return import_entry<h_error>(); }
 
 // name -> direct handler address (bound into the GOT by import_address()).
 const std::map<std::string, uint64_t> &stub_imports() {
   static const std::map<std::string, uint64_t> t = {
-      {"lstat$INODE64", entry<h_stat>()},
-      {"stat$INODE64", entry<h_stat>()},
-      {"fstat$INODE64", entry<h_fstat>()},
-      {"statfs$INODE64", entry<h_statfs>()},
-      {"mkdir", entry<h_mkdir>()},
-      {"unlink", entry<h_unlink>()},
-      {"chmod", entry<h_chmod>()},
-      {"gethostuuid", entry<h_gethostuuid>()},
-      {"getenv", entry<h_getenv>()},
-      {"arc4random", entry<h_arc4random>()},
-      {"getpid", entry<h_getpid>()},
-      {"getuid", entry<h_getuid>()},
-      {"umask", entry<h_umask>()},
-      {"kqueue", entry<h_kqueue>()},
-      {"sysconf", entry<h_sysconf>()},
-      {"sysctlbyname", entry<h_sysctlbyname>()},
-      {"mmap", entry<h_mmap>()},
-      {"munmap", entry<h_free>()},
-      {"free", entry<h_free>()},
-      {"gettimeofday", entry<h_gettimeofday>()},
-      {"malloc", entry<h_malloc>()},
-      {"os_transaction_create", entry<h_obj64>()},
-      {"CFFileDescriptorCreate", entry<h_obj64>()},
-      {"CFFileDescriptorCreateRunLoopSource", entry<h_obj64>()},
-      {"CFRunLoopGetMain", entry<h_obj32>()},
-      {"CFRunLoopGetCurrent", entry<h_obj32>()},
-      {"CFFileSecuritySetMode", entry<h_one>()},
-      {"CSBackupSetItemExcluded", entry<h_one>()},
-      {"CFURLSetResourcePropertyForKey", entry<h_one>()},
+      {"lstat$INODE64", import_entry<h_stat>()},
+      {"stat$INODE64", import_entry<h_stat>()},
+      {"fstat$INODE64", import_entry<h_fstat>()},
+      {"statfs$INODE64", import_entry<h_statfs>()},
+      {"mkdir", import_entry<h_mkdir>()},
+      {"unlink", import_entry<h_unlink>()},
+      {"chmod", import_entry<h_chmod>()},
+      {"gethostuuid", import_entry<h_gethostuuid>()},
+      {"getenv", import_entry<h_getenv>()},
+      {"arc4random", import_entry<h_arc4random>()},
+      {"getpid", import_entry<h_getpid>()},
+      {"getuid", import_entry<h_getuid>()},
+      {"umask", import_entry<h_umask>()},
+      {"kqueue", import_entry<h_kqueue>()},
+      {"sysconf", import_entry<h_sysconf>()},
+      {"sysctlbyname", import_entry<h_sysctlbyname>()},
+      {"mmap", import_entry<h_mmap>()},
+      {"munmap", import_entry<h_free>()},
+      {"free", import_entry<h_free>()},
+      {"gettimeofday", import_entry<h_gettimeofday>()},
+      {"malloc", import_entry<h_malloc>()},
+      {"os_transaction_create", import_entry<h_obj64>()},
+      {"CFFileDescriptorCreate", import_entry<h_obj64>()},
+      {"CFFileDescriptorCreateRunLoopSource", import_entry<h_obj64>()},
+      {"CFRunLoopGetMain", import_entry<h_obj32>()},
+      {"CFRunLoopGetCurrent", import_entry<h_obj32>()},
+      {"CFFileSecuritySetMode", import_entry<h_one>()},
+      {"CSBackupSetItemExcluded", import_entry<h_one>()},
+      {"CFURLSetResourcePropertyForKey", import_entry<h_one>()},
       // no-op group (return 0)
-      {"fchmod", entry<h_zero>()},
-      {"fcntl", entry<h_zero>()},
-      {"lockf", entry<h_zero>()},
-      {"notify_post", entry<h_zero>()},
-      {"CFErrorGetCode", entry<h_zero>()},
-      {"CFErrorGetDomain", entry<h_zero>()},
-      {"CSBackupIsItemExcluded", entry<h_zero>()},
-      {"os_release", entry<h_zero>()},
-      {"pthread_set_qos_class_self_np", entry<h_zero>()},
-      {"ptrace", entry<h_zero>()},
-      {"sched_yield", entry<h_zero>()},
-      {"os_log_type_enabled", entry<h_zero>()},
-      {"os_log_impl", entry<h_zero>()},
-      {"xpc_connection_set_target_queue", entry<h_zero>()},
-      {"xpc_connection_activate", entry<h_zero>()},
-      {"xpc_connection_resume", entry<h_zero>()},
-      {"xpc_connection_cancel", entry<h_zero>()},
-      {"xpc_transaction_begin", entry<h_zero>()},
-      {"xpc_transaction_end", entry<h_zero>()},
-      {"xpc_release", entry<h_zero>()},
-      {"kevent", entry<h_zero>()},
-      {"signal", entry<h_zero>()},
-      {"CFRunLoopAddSource", entry<h_zero>()},
-      {"CFFileDescriptorEnableCallBacks", entry<h_zero>()},
-      {"CFRelease", entry<h_zero>()},
-      {"pthread_rwlock_init", entry<h_zero>()},
-      {"pthread_rwlock_rdlock", entry<h_zero>()},
-      {"pthread_rwlock_wrlock", entry<h_zero>()},
-      {"pthread_rwlock_unlock", entry<h_zero>()},
-      {"pthread_rwlock_destroy", entry<h_zero>()},
+      {"fchmod", import_entry<h_zero>()},
+      {"fcntl", import_entry<h_zero>()},
+      {"lockf", import_entry<h_zero>()},
+      {"notify_post", import_entry<h_zero>()},
+      {"CFErrorGetCode", import_entry<h_zero>()},
+      {"CFErrorGetDomain", import_entry<h_zero>()},
+      {"CSBackupIsItemExcluded", import_entry<h_zero>()},
+      {"os_release", import_entry<h_zero>()},
+      {"pthread_set_qos_class_self_np", import_entry<h_zero>()},
+      {"ptrace", import_entry<h_zero>()},
+      {"sched_yield", import_entry<h_zero>()},
+      {"os_log_type_enabled", import_entry<h_zero>()},
+      {"os_log_impl", import_entry<h_zero>()},
+      {"xpc_connection_set_target_queue", import_entry<h_zero>()},
+      {"xpc_connection_activate", import_entry<h_zero>()},
+      {"xpc_connection_resume", import_entry<h_zero>()},
+      {"xpc_connection_cancel", import_entry<h_zero>()},
+      {"xpc_transaction_begin", import_entry<h_zero>()},
+      {"xpc_transaction_end", import_entry<h_zero>()},
+      {"xpc_release", import_entry<h_zero>()},
+      {"kevent", import_entry<h_zero>()},
+      {"signal", import_entry<h_zero>()},
+      {"CFRunLoopAddSource", import_entry<h_zero>()},
+      {"CFFileDescriptorEnableCallBacks", import_entry<h_zero>()},
+      {"CFRelease", import_entry<h_zero>()},
+      {"pthread_rwlock_init", import_entry<h_zero>()},
+      {"pthread_rwlock_rdlock", import_entry<h_zero>()},
+      {"pthread_rwlock_wrlock", import_entry<h_zero>()},
+      {"pthread_rwlock_unlock", import_entry<h_zero>()},
+      {"pthread_rwlock_destroy", import_entry<h_zero>()},
   };
   return t;
 }
