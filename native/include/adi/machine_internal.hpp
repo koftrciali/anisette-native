@@ -64,6 +64,9 @@ struct Machine::Impl {
   uint64_t scratch_cur = REG_SCRATCH,
            scratch_end = REG_SCRATCH + REG_ARENA_SIZE;
   uint64_t object_cur = REG_OBJECT, object_end = REG_OBJECT + REG_ARENA_SIZE;
+  // Monotonic high-water marks for the bump arenas (never lowered by restore),
+  // so restore() copies back only the touched prefix of each 256 KiB arena.
+  uint64_t scratch_hwm = REG_SCRATCH, object_hwm = REG_OBJECT;
   uint64_t errno_cell = 0;
   std::array<std::uint8_t, 16> host_uuid{};
   std::uint32_t prov_session = 0;

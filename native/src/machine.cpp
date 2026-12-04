@@ -131,10 +131,16 @@ static uint64_t bump(uint64_t &cur, uint64_t end, uint64_t size) {
   return a;
 }
 uint64_t Machine::scratch_alloc(uint64_t size) {
-  return bump(impl_->scratch_cur, impl_->scratch_end, size);
+  uint64_t a = bump(impl_->scratch_cur, impl_->scratch_end, size);
+  if (impl_->scratch_cur > impl_->scratch_hwm)
+    impl_->scratch_hwm = impl_->scratch_cur;
+  return a;
 }
 uint64_t Machine::object_alloc(uint64_t size) {
-  return bump(impl_->object_cur, impl_->object_end, size);
+  uint64_t a = bump(impl_->object_cur, impl_->object_end, size);
+  if (impl_->object_cur > impl_->object_hwm)
+    impl_->object_hwm = impl_->object_cur;
+  return a;
 }
 Heap &Machine::heap() { return *impl_->heap; }
 FileSystem &Machine::fs() { return impl_->fs; }
@@ -257,6 +263,8 @@ Machine::Machine(const Binary &binary) : impl_(std::make_unique<Impl>()) {
   I.object_cur = REG_OBJECT + data_index * 16;
   if (I.object_cur > I.object_end)
     I.object_cur = REG_OBJECT; // güvenlik (nsyms küçük)
+  if (I.object_cur > I.object_hwm)
+    I.object_hwm = I.object_cur;
 
   g_active = this; // direct import fonksiyonları bu örneği kullanır
 }
@@ -304,6 +312,16 @@ void Machine::restore(const Checkpoint &checkpoint) {
     uint64_t n = r.second.size();
     if (r.first == REG_HEAP) {
       uint64_t used = heap_hwm > REG_HEAP ? heap_hwm - REG_HEAP : 0;
+      if (used < n)
+        n = used;
+    } else if (r.first == REG_OBJECT) {
+      uint64_t used =
+          impl_->object_hwm > REG_OBJECT ? impl_->object_hwm - REG_OBJECT : 0;
+      if (used < n)
+        n = used;
+    } else if (r.first == REG_SCRATCH) {
+      uint64_t used =
+          impl_->scratch_hwm > REG_SCRATCH ? impl_->scratch_hwm - REG_SCRATCH : 0;
       if (used < n)
         n = used;
     }
