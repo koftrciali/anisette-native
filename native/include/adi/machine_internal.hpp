@@ -3,6 +3,7 @@
 // runtime.rs::Env + Runtime + xpc.rs::Object native karşılığı.
 #include <csetjmp>
 #include <cstdint>
+#include <exception>
 #include <map>
 #include <memory>
 #include <string>
@@ -98,8 +99,6 @@ struct Checkpoint::Data {
 };
 
 // xpc.cpp
-bool xpc_call(Machine &m, const std::string &name, const uint64_t a[6],
-              uint64_t &out);
 uint64_t xpc_object(Machine &m,
                     XpcObject obj); // nesne tahsis + kayıt, adres döner
 
@@ -113,5 +112,30 @@ int invoke_guest(uint64_t addr, uint64_t a0, uint64_t a1);
 const std::string &guest_fault_msg();
 Machine *active_machine();
 uint64_t import_address(const std::string &name);
+
+// XPC/CF import handlers (xpc.cpp): symbol name -> handler address.
+const std::map<std::string, uint64_t> &xpc_imports();
+
+// Shared GOT entry wrapper. Binds an import handler DIRECTLY into the GOT: `H`
+// is a compile-time template argument, so each instantiation is its own
+// function (its own address) with H inlined -- a guest call lands in the
+// handler with no string dispatch, no switch, no trampoline. Guest and host
+// share the System V AMD64 ABI, so the direct call is valid.
+using ImportHandler = uint64_t (*)(Machine &, const uint64_t *);
+template <ImportHandler H>
+uint64_t import_guard(uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
+                      uint64_t a4, uint64_t a5) {
+  Machine &m = *active_machine();
+  const uint64_t a[6] = {a0, a1, a2, a3, a4, a5};
+  try {
+    return H(m, a);
+  } catch (const std::exception &e) {
+    guest_fault(std::string("native import: ") + e.what());
+  }
+  return 0;
+}
+template <ImportHandler H> uint64_t import_entry() {
+  return reinterpret_cast<uint64_t>(&import_guard<H>);
+}
 
 } // namespace adi

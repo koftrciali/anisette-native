@@ -9,60 +9,11 @@
 
 namespace adi {
 namespace imports {
-namespace {
-uint64_t run_xpc(const char *name, uint64_t a0, uint64_t a1, uint64_t a2,
-                 uint64_t a3, uint64_t a4, uint64_t a5) {
-  Machine *machine = active_machine();
-  uint64_t args[6] = {a0, a1, a2, a3, a4, a5};
-  uint64_t result = 0;
-  try {
-    if (!xpc_call(*machine, name, args, result))
-      guest_fault(std::string("unhandled XPC import: ") + name);
-  } catch (const std::exception &error) {
-    guest_fault(std::string(name) + ": " + error.what());
-  }
-  return result;
-}
-} // namespace
 
 #define IMPORT_ARGS                                                            \
   [[maybe_unused]] uint64_t a0, [[maybe_unused]] uint64_t a1,                  \
       [[maybe_unused]] uint64_t a2, [[maybe_unused]] uint64_t a3,              \
       [[maybe_unused]] uint64_t a4, [[maybe_unused]] uint64_t a5
-#define XPC(fn, symbol)                                                        \
-  uint64_t fn(IMPORT_ARGS) { return run_xpc(symbol, a0, a1, a2, a3, a4, a5); }
-
-XPC(audit_token_to_au32, "audit_token_to_au32")
-XPC(audit_token_to_euid, "audit_token_to_euid")
-XPC(proc_pidpath, "proc_pidpath")
-XPC(strtoul, "strtoul")
-
-XPC(CFDataCreateWithBytesNoCopy, "CFDataCreateWithBytesNoCopy")
-XPC(CFDataGetBytePtr, "CFDataGetBytePtr")
-XPC(CFDataGetLength, "CFDataGetLength")
-XPC(CFDictionaryGetTypeID, "CFDictionaryGetTypeID")
-XPC(CFDictionaryGetValue, "CFDictionaryGetValue")
-XPC(CFGetTypeID, "CFGetTypeID")
-XPC(CFNumberGetTypeID, "CFNumberGetTypeID")
-XPC(CFNumberGetValue, "CFNumberGetValue")
-XPC(CFPropertyListCreateWithData, "CFPropertyListCreateWithData")
-XPC(CFStringCreateWithCStringNoCopy, "CFStringCreateWithCStringNoCopy")
-XPC(CFStringGetCString, "CFStringGetCString")
-XPC(CFStringGetTypeID, "CFStringGetTypeID")
-XPC(CFURLCopyResourcePropertyForKey, "CFURLCopyResourcePropertyForKey")
-XPC(CFURLCreateFromFileSystemRepresentation,
-    "CFURLCreateFromFileSystemRepresentation")
-XPC(SecTaskCopyValueForEntitlement, "SecTaskCopyValueForEntitlement")
-XPC(SecTaskCreateWithAuditToken, "SecTaskCreateWithAuditToken")
-XPC(xpc_connection_create_mach_service, "xpc_connection_create_mach_service")
-XPC(xpc_connection_set_event_handler, "xpc_connection_set_event_handler")
-XPC(xpc_dictionary_create_reply, "xpc_dictionary_create_reply")
-XPC(xpc_dictionary_get_audit_token, "xpc_dictionary_get_audit_token")
-XPC(xpc_dictionary_get_data, "xpc_dictionary_get_data")
-XPC(xpc_dictionary_send_reply, "xpc_dictionary_send_reply")
-XPC(xpc_dictionary_set_data, "xpc_dictionary_set_data")
-XPC(xpc_get_type, "xpc_get_type")
-XPC(objc_msgSend, "objc_msgSend")
 
 uint64_t chkstk_darwin(IMPORT_ARGS) {
   (void)a0;
@@ -141,53 +92,21 @@ uint64_t error_cell(IMPORT_ARGS) {
 }
 
 #undef IMPORT_ARGS
-#undef XPC
 } // namespace imports
 
 uint64_t import_address(const std::string &name) {
 #define ADDRESS(key, fn)                                                       \
   { key, reinterpret_cast<uint64_t>(&imports::fn) }
+  // Only the real direct syscalls stay here; OS/CF stubs come from
+  // stub_imports() and XPC/CF objects from xpc_imports(), each already a
+  // direct handler address.
   static const std::map<std::string, uint64_t> functions = {
       ADDRESS("chkstk_darwin", chkstk_darwin),
-      ADDRESS("audit_token_to_au32", audit_token_to_au32),
-      ADDRESS("audit_token_to_euid", audit_token_to_euid),
       ADDRESS("close", close),
       ADDRESS("ftruncate", ftruncate),
       ADDRESS("open", open),
-      ADDRESS("proc_pidpath", proc_pidpath),
       ADDRESS("read", read),
-      ADDRESS("strtoul", strtoul),
       ADDRESS("write", write),
-      ADDRESS("CFDataCreateWithBytesNoCopy", CFDataCreateWithBytesNoCopy),
-      ADDRESS("CFDataGetBytePtr", CFDataGetBytePtr),
-      ADDRESS("CFDataGetLength", CFDataGetLength),
-      ADDRESS("CFDictionaryGetTypeID", CFDictionaryGetTypeID),
-      ADDRESS("CFDictionaryGetValue", CFDictionaryGetValue),
-      ADDRESS("CFGetTypeID", CFGetTypeID),
-      ADDRESS("CFNumberGetTypeID", CFNumberGetTypeID),
-      ADDRESS("CFNumberGetValue", CFNumberGetValue),
-      ADDRESS("CFPropertyListCreateWithData", CFPropertyListCreateWithData),
-      ADDRESS("CFStringCreateWithCStringNoCopy",
-              CFStringCreateWithCStringNoCopy),
-      ADDRESS("CFStringGetCString", CFStringGetCString),
-      ADDRESS("CFStringGetTypeID", CFStringGetTypeID),
-      ADDRESS("CFURLCopyResourcePropertyForKey",
-              CFURLCopyResourcePropertyForKey),
-      ADDRESS("CFURLCreateFromFileSystemRepresentation",
-              CFURLCreateFromFileSystemRepresentation),
-      ADDRESS("SecTaskCopyValueForEntitlement", SecTaskCopyValueForEntitlement),
-      ADDRESS("SecTaskCreateWithAuditToken", SecTaskCreateWithAuditToken),
-      ADDRESS("xpc_connection_create_mach_service",
-              xpc_connection_create_mach_service),
-      ADDRESS("xpc_connection_set_event_handler",
-              xpc_connection_set_event_handler),
-      ADDRESS("xpc_dictionary_create_reply", xpc_dictionary_create_reply),
-      ADDRESS("xpc_dictionary_get_audit_token", xpc_dictionary_get_audit_token),
-      ADDRESS("xpc_dictionary_get_data", xpc_dictionary_get_data),
-      ADDRESS("xpc_dictionary_send_reply", xpc_dictionary_send_reply),
-      ADDRESS("xpc_dictionary_set_data", xpc_dictionary_set_data),
-      ADDRESS("xpc_get_type", xpc_get_type),
-      ADDRESS("objc_msgSend", objc_msgSend),
   };
 #undef ADDRESS
   if (name == "error")
@@ -291,6 +210,10 @@ uint64_t import_address(const std::string &name) {
   auto s = stubs.find(name);
   if (s != stubs.end())
     return s->second;
+  const auto &xpcs = xpc_imports();
+  auto x = xpcs.find(name);
+  if (x != xpcs.end())
+    return x->second;
   auto found = functions.find(name);
   return found == functions.end() ? 0 : found->second;
 }
