@@ -112,12 +112,15 @@ void Machine::read_mem(uint64_t addr, void *dst, std::size_t n) {
 void Machine::write_mem(uint64_t addr, const void *src, std::size_t n) {
   std::memcpy(reinterpret_cast<void *>(addr), src, n);
 }
-std::string Machine::read_cstr(uint64_t addr, std::size_t max) {
+std::string_view Machine::read_cstr_view(uint64_t addr, std::size_t max) {
   const char *p = reinterpret_cast<const char *>(addr);
   for (std::size_t i = 0; i < max; ++i)
     if (p[i] == 0)
-      return std::string(p, i);
+      return std::string_view(p, i);
   throw std::runtime_error("unterminated guest string");
+}
+std::string Machine::read_cstr(uint64_t addr, std::size_t max) {
+  return std::string(read_cstr_view(addr, max));
 }
 
 static uint64_t bump(uint64_t &cur, uint64_t end, uint64_t size) {

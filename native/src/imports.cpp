@@ -29,7 +29,7 @@ uint64_t chkstk_darwin(IMPORT_ARGS) {
 uint64_t open(IMPORT_ARGS) {
   Machine *machine = active_machine();
   uint64_t fd = 0;
-  int error = machine->fs().open(Machine::read_cstr(a0), a1, fd);
+  int error = machine->fs().open(Machine::read_cstr_view(a0), a1, fd);
   (void)a2;
   (void)a3;
   (void)a4;

@@ -15,7 +15,7 @@ FileSystem::FileSystem()
       dirs_{"/",       "/Users",       "/Users/Shared",   "/var",
             "/var/db", "/var/db/fpsd", "/var/db/fpsd/adi"},
       next_fd_(3) {}
-bool FileSystem::valid_path(const std::string &p) {
+bool FileSystem::valid_path(std::string_view p) {
   if (p.empty() || p[0] != '/' || p.size() > 4096 ||
       p.find('\0') != std::string::npos)
     return false;
@@ -41,13 +41,13 @@ bool FileSystem::valid_path(const std::string &p) {
   }
   return true;
 }
-bool FileSystem::exists(const std::string &p) const {
+bool FileSystem::exists(std::string_view p) const {
   return files_.count(p) || dirs_.count(p);
 }
-bool FileSystem::is_dir(const std::string &p) const {
+bool FileSystem::is_dir(std::string_view p) const {
   return dirs_.count(p) != 0;
 }
-int FileSystem::resize(const std::string &p, std::size_t n) {
+int FileSystem::resize(std::string_view p, std::size_t n) {
   auto it = files_.find(p);
   if (it == files_.end())
     return 2;
@@ -59,8 +59,7 @@ int FileSystem::resize(const std::string &p, std::size_t n) {
   it->second.resize(n);
   return 0;
 }
-int FileSystem::open(const std::string &p, uint64_t flags,
-                     uint64_t &fd) {
+int FileSystem::open(std::string_view p, uint64_t flags, uint64_t &fd) {
   if (!valid_path(p))
     return 22;
   if (descriptors_.size() >= 64)
@@ -74,12 +73,12 @@ int FileSystem::open(const std::string &p, uint64_t flags,
     if (files_.size() >= MAX_FILES)
       return 28;
     auto slash = p.rfind('/');
-    if (slash == std::string::npos)
+    if (slash == std::string_view::npos)
       return 22;
-    auto parent = slash ? p.substr(0, slash) : "/";
+    std::string_view parent = slash ? p.substr(0, slash) : std::string_view("/");
     if (!dirs_.count(parent))
       return 2;
-    it = files_.emplace(p, std::vector<std::uint8_t>{}).first;
+    it = files_.emplace(std::string(p), std::vector<std::uint8_t>{}).first;
   }
   if (flags & 0x400) {
     if (!(flags & 3))
@@ -87,7 +86,7 @@ int FileSystem::open(const std::string &p, uint64_t flags,
     it->second.clear();
   }
   fd = next_fd_++;
-  descriptors_.emplace(fd, Descriptor{p, 0, flags});
+  descriptors_.emplace(fd, Descriptor{std::string(p), 0, flags});
   return 0;
 }
 int FileSystem::close(uint64_t fd) {
@@ -141,7 +140,7 @@ int FileSystem::truncate(uint64_t fd, std::size_t n) {
     return 9;
   return resize(d->second.path, n);
 }
-int FileSystem::mkdir(const std::string &p) {
+int FileSystem::mkdir(std::string_view p) {
   if (!valid_path(p))
     return 22;
   if (exists(p))
@@ -149,21 +148,25 @@ int FileSystem::mkdir(const std::string &p) {
   if (dirs_.size() >= MAX_FILES)
     return 28;
   auto s = p.rfind('/');
-  if (s == std::string::npos)
+  if (s == std::string_view::npos)
     return 22;
-  auto parent = s ? p.substr(0, s) : "/";
+  std::string_view parent = s ? p.substr(0, s) : std::string_view("/");
   if (!dirs_.count(parent))
     return 2;
-  dirs_.insert(p);
+  dirs_.insert(std::string(p));
   return 0;
 }
-int FileSystem::unlink(const std::string &p) {
+int FileSystem::unlink(std::string_view p) {
   for (auto &d : descriptors_)
-    if (d.second.path == p)
+    if (std::string_view(d.second.path) == p)
       return 16;
-  return files_.erase(p) ? 0 : 2;
+  auto it = files_.find(p);
+  if (it == files_.end())
+    return 2;
+  files_.erase(it);
+  return 0;
 }
-int FileSystem::stat(const std::string &p,
+int FileSystem::stat(std::string_view p,
                      std::array<std::uint8_t, 144> &raw) const {
   if (!valid_path(p))
     return 22;

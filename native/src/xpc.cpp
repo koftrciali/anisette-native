@@ -29,7 +29,7 @@ uint64_t cell(Machine &m, const std::string &name) {
 uint64_t value(Machine &m, const std::string &name) {
   return Machine::read_u64(cell(m, name));
 }
-const std::map<std::string, std::vector<std::uint8_t>> &
+const std::map<std::string, std::vector<std::uint8_t>, std::less<>> &
 dictionary(Machine &m, uint64_t p) {
   auto it = m.impl().objects.find(p);
   if (it == m.impl().objects.end() || it->second.kind != XpcObject::Dictionary)
@@ -72,7 +72,7 @@ uint64_t x_create_reply(Machine &m, const uint64_t[6]) {
   return xpc_object(m, XpcObject{XpcObject::Dictionary, {}, {}, {}});
 }
 uint64_t x_get_data(Machine &m, const uint64_t a[6]) {
-  std::string key = Machine::read_cstr(a[1]);
+  std::string_view key = Machine::read_cstr_view(a[1]);
   const auto &dict = dictionary(m, a[0]);
   auto kit = dict.find(key);
   if (kit == dict.end())
@@ -87,7 +87,7 @@ uint64_t x_get_data(Machine &m, const uint64_t a[6]) {
 uint64_t x_set_data(Machine &m, const uint64_t a[6]) {
   if (a[3] > 4 * 1024 * 1024)
     throw std::runtime_error("XPC data too large");
-  std::string key = Machine::read_cstr(a[1]);
+  std::string_view key = Machine::read_cstr_view(a[1]);
   auto data = read_vec(a[2], static_cast<std::size_t>(a[3]));
   auto &I = m.impl();
   auto it = I.objects.find(a[0]);
@@ -96,7 +96,7 @@ uint64_t x_set_data(Machine &m, const uint64_t a[6]) {
   auto &map = it->second.dict;
   if (map.size() >= 8 && !map.count(key))
     throw std::runtime_error("too many XPC fields");
-  map[key] = std::move(data);
+  map[std::string(key)] = std::move(data); // one owning copy for the node key
   return 0;
 }
 uint64_t x_send_reply(Machine &m, const uint64_t a[6]) {
@@ -209,7 +209,7 @@ uint64_t x_proc_pidpath(Machine &, const uint64_t a[6]) {
   return len - 1;
 }
 uint64_t x_strtoul(Machine &, const uint64_t a[6]) {
-  std::string s = Machine::read_cstr(a[0]);
+  std::string_view s = Machine::read_cstr_view(a[0]);
   std::uint32_t base =
       (a[2] == 0) ? 10
                   : (a[2] <= 0xffffffffULL ? static_cast<std::uint32_t>(a[2])
@@ -278,7 +278,7 @@ uint64_t x_cfurl_copyprop(Machine &m, const uint64_t a[6]) {
   return 1;
 }
 uint64_t x_objc_msgsend(Machine &m, const uint64_t a[6]) {
-  std::string sel = Machine::read_cstr(a[1]);
+  std::string_view sel = Machine::read_cstr_view(a[1]);
   switch (fnv1a_hash(sel)) {
   case "processInfo"_fh:
     return m.object_alloc(256);

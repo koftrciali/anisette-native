@@ -4,6 +4,7 @@
 #include <csetjmp>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -49,7 +50,8 @@ struct XpcObject {
   enum Kind { Data, Listener, Peer, Dictionary, String, Url } kind;
   std::vector<std::uint8_t> bytes;                       // Data
   std::string str;                                       // String / Url
-  std::map<std::string, std::vector<std::uint8_t>> dict; // Dictionary
+  std::map<std::string, std::vector<std::uint8_t>, std::less<>>
+      dict; // Dictionary
 };
 
 struct Machine::Impl {
@@ -77,7 +79,7 @@ struct Machine::Impl {
   uint64_t peer_block = 0;
 
   bool has_reply = false;
-  std::map<std::string, std::vector<std::uint8_t>> reply;
+  std::map<std::string, std::vector<std::uint8_t>, std::less<>> reply;
   std::map<uint64_t, XpcObject> objects;
 
   std::jmp_buf boot_jmp;

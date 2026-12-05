@@ -36,7 +36,7 @@ void random_bytes(void *dst, std::size_t n) {
 uint64_t h_error(Machine &m, const uint64_t[6]) { return m.errno_cell(); }
 uint64_t h_stat(Machine &m, const uint64_t a[6]) {
   std::array<std::uint8_t, 144> b{};
-  int e = m.fs().stat(Machine::read_cstr(a[0]), b);
+  int e = m.fs().stat(Machine::read_cstr_view(a[0]), b);
   if (e)
     return fail(m, e);
   Machine::write_mem(a[1], b.data(), b.size());
@@ -58,15 +58,15 @@ uint64_t h_statfs(Machine &m, const uint64_t a[6]) {
   return 0;
 }
 uint64_t h_mkdir(Machine &m, const uint64_t a[6]) {
-  int e = m.fs().mkdir(Machine::read_cstr(a[0]));
+  int e = m.fs().mkdir(Machine::read_cstr_view(a[0]));
   return e ? fail(m, e) : 0;
 }
 uint64_t h_unlink(Machine &m, const uint64_t a[6]) {
-  int e = m.fs().unlink(Machine::read_cstr(a[0]));
+  int e = m.fs().unlink(Machine::read_cstr_view(a[0]));
   return e ? fail(m, e) : 0;
 }
 uint64_t h_chmod(Machine &m, const uint64_t a[6]) {
-  return m.fs().exists(Machine::read_cstr(a[0])) ? 0 : fail(m, 2);
+  return m.fs().exists(Machine::read_cstr_view(a[0])) ? 0 : fail(m, 2);
 }
 uint64_t h_zero(Machine &, const uint64_t[6]) { return 0; }
 uint64_t h_one(Machine &, const uint64_t[6]) { return 1; }
@@ -78,7 +78,8 @@ uint64_t h_gethostuuid(Machine &m, const uint64_t a[6]) {
   return 0;
 }
 uint64_t h_getenv(Machine &m, const uint64_t a[6]) {
-  std::string key = Machine::read_cstr(a[0]), v;
+  std::string_view key = Machine::read_cstr_view(a[0]);
+  std::string v;
   switch (fnv1a_hash(key)) {
   case "HOME"_fh:
     v = "/Users/aditest";

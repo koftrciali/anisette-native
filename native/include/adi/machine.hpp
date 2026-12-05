@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -60,6 +61,12 @@ public:
   static void read_mem(uint64_t addr, void *dst, std::size_t n);
   static void write_mem(uint64_t addr, const void *src, std::size_t n);
   static std::string read_cstr(uint64_t addr, std::size_t max = 4096);
+  // Zero-copy view into guest memory; valid for the duration of the call
+  // (guest VA == host VA, memory stable). Use when the string is only read
+  // or hashed, never stored. read_cstr() owns a copy for when storage is
+  // needed.
+  static std::string_view read_cstr_view(uint64_t addr,
+                                         std::size_t max = 4096);
 
   // Arena ayırıcılar (bump). scratch: geçici; object: XPC/CF nesne tutamakları.
   uint64_t scratch_alloc(uint64_t size);
