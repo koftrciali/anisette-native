@@ -110,8 +110,10 @@ app.get('/Session/:id', async (req, res) => {
             'X-Apple-I-MD-RINFO': h['X-Apple-I-MD-RINFO'] || 67437824,
             'X-Apple-I-MD-LU': session.localUserUUID,
             'X-Apple-I-SRL-NO': '0',
-            'X-MMe-Client-Info': process.env.LB_CLIENT_INFO
-                || '<iPhone8,1> <iPhone OS;15.8.2;19H384> <com.apple.akd/1.0 (com.apple.akd/1.0)>',
+            // Cikti client-info'su da provisioning ile AYNI (macOS) olsun — anisetteMaker.js
+            // ANISETTE_CLIENT_INFO ile birebir; boylece ADI platformu (macOS) ile tutarli.
+            'X-MMe-Client-Info': process.env.LB_CLIENT_INFO || process.env.ANISETTE_CLIENT_INFO
+                || '<MacBookPro16,2> <macOS;26.7.1;25G241> <com.apple.AuthKit/1 (com.apple.akd/1.0)>',
             'X-Apple-I-TimeZone': '+00',
             'X-Apple-Locale': 'en_US',
             'X-Mme-Device-Id': session.uniqueDeviceIdentifier,
