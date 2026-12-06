@@ -140,6 +140,21 @@ class Pool {
         }
         throw lastErr || new Error('headers: no worker');
     }
+    // {adi_pb, identifier, dsid} -> { ok, code }. OFFLINE 2FA kodu (op:"2fa").
+    // dsid = HESABIN gerçek DSID'si (string geçilir; büyük sayı JS int sorunu olmasın).
+    async code({ adi_pb, identifier, dsid }, maxRetries = 3) {
+        let lastErr;
+        for (let i = 0; i < maxRetries; i++) {
+            const w = this.pick();
+            if (!w) { lastErr = new Error('no healthy worker'); await sleep(100); continue; }
+            try {
+                const r = await w.request({ adi_pb, identifier, op: '2fa', dsid });
+                if (r && r.ok === false) throw new Error(r.error || 'worker error');
+                return r;
+            } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('code: no worker');
+    }
     status() {
         const healthy = this.workers.filter(w => w.healthy()).length;
         return { size: this.workers.length, healthy, unhealthy: this.workers.length - healthy };

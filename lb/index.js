@@ -124,6 +124,25 @@ app.get('/Session/:id', async (req, res) => {
     }
 });
 
+// --- 2FA: OFFLINE doğrulama kodu (CoreADI Gen2FACode) ---
+// GET /Session/:id/2fa?dsid=<hesabın gerçek DSID'si>  -> { code, dsid }
+// NOT: kod üretmek için makine o DSID için provision/sync edilmiş olmalı; değilse
+// ADI hata döndürür (ör. -45001). DSID=-2 generic anisette kimliğidir (gerçek hesap değil).
+app.get('/Session/:id/2fa', async (req, res) => {
+    try {
+        const session = await Anisettes.findOne({ where: { id: req.params.id } });
+        if (!session) return res.status(404).json({ message: 'Session not found' });
+        const dsid = req.query.dsid;
+        if (dsid === undefined || dsid === '')
+            return res.status(400).json({ message: 'dsid (account DsPrsId) gerekli' });
+        const r = await pool.code({ adi_pb: session.adi_pb, identifier: session.identifier, dsid: String(dsid) });
+        res.json({ code: r && r.code, dsid: String(dsid) });
+    } catch (error) {
+        console.error('[lb] 2fa failed:', error.message);
+        res.status(502).json({ message: 'Error generating 2FA code', error: error.message });
+    }
+});
+
 app.post('/addhesap', async (req, res) => {
     try { await Anisettes.create(req.body.hesap); res.json({ ok: true }); }
     catch (error) { res.status(400).json({ ok: false, error: error.message }); }
