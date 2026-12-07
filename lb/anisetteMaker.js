@@ -54,7 +54,8 @@ function baseHeaders(device, jar) {
         "Content-Type": "application/x-www-form-urlencoded",
         "Connection": "keep-alive",
         "X-Mme-Device-Id": device.uniqueDeviceIdentifier,
-        "X-MMe-Client-Info": CLIENT_INFO,
+        // Session kendi client-info'sunu (macOS/iPhone) verebilir; yoksa global varsayılan.
+        "X-MMe-Client-Info": device.clientInfo || CLIENT_INFO,
         "X-Apple-I-MD-LU": device.localUserUUID,
         "X-Apple-Client-App-Name": "Setup",
         "X-Apple-I-Client-Time": clientTime()
