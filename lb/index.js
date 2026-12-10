@@ -5,6 +5,8 @@
 //   - /Session/:id   -> get_headers from the pool over a socket (hot path, local).
 //   - /CreateSession -> Apple HTTPS (here) + a fresh C++ --provision worker (start/finish).
 const crypto = require('crypto');
+const path = require('path');
+const { execFileSync } = require('child_process');
 const { Sequelize, DataTypes } = require('sequelize');
 const express = require('express');
 const { Pool, runProvisionWorker } = require('./cpp-pool');
@@ -33,6 +35,35 @@ function makeSmbios() {
     };
 }
 
+// --- NAC/Absinthe device-info (plaintext) ---
+// NAS'ı imzalayan (nac-serve) bu ham cihaz bilgisini encrypt'leyip 5 FairPlay
+// anahtarını ÜRETİR (encrypt whitebox). Burada SADECE geçerli bir iMac19,1
+// kimliği üretip döneriz. Serial/MLB macserial ile (Apple-geçerli format;
+// NAC basit 'C02'+rand değil gerçek SMBIOS bekliyor — gen_vmfree.py ile birebir).
+const MACSERIAL = process.env.MACSERIAL || path.join(__dirname, 'bin', 'macserial');
+function genMacSerial() {
+    const out = execFileSync(MACSERIAL, ['-m', 'iMac19,1', '-n', '1'], { encoding: 'utf8' });
+    for (const line of out.split('\n')) {
+        if (line.includes('|') && !line.includes('Warning')) {
+            const [serial, mlb] = line.split('|').map((s) => s.trim());
+            if (serial && mlb) return { serial, mlb };
+        }
+    }
+    throw new Error('macserial çıktısı parse edilemedi: ' + out);
+}
+function makeNacDeviceInfo() {
+    const { serial, mlb } = genMacSerial();
+    const mac = Buffer.concat([Buffer.from([crypto.randomBytes(1)[0] & 0xFE]), crypto.randomBytes(5)]); // unicast
+    return {
+        serial,                                       // IOPlatformSerialNumber (ascii)
+        mlb,                                          // MLB (ascii)
+        rom: crypto.randomBytes(6).toString('hex'),   // 6 byte -> ROM
+        mac: mac.toString('hex'),                     // 6 byte -> IOMACAddress
+        platform_uuid: crypto.randomUUID().toUpperCase(), // IOPlatformUUID
+        boot_uuid: crypto.randomUUID().toUpperCase(),     // boot-uuid = root disk uuid
+    };
+}
+
 // --- Cihaz tipi & client-info ---
 // macOS: SMBIOS (serial/MLB/ROM) taşır. iPhone: SMBIOS YOK (iPhone anisette'i bu
 // Mac alanlarını göndermez); sadece MD/MD-M/RINFO/MD-LU/Device-Id + iPhone client-info.
@@ -56,6 +87,7 @@ const Anisettes = sequelize.define('Anisettes', {
     mlb: { type: DataTypes.TEXT, allowNull: true },
     rom: { type: DataTypes.TEXT, allowNull: true },
     device_type: { type: DataTypes.TEXT, allowNull: true, defaultValue: 'macos' },
+    nac_device_info: { type: DataTypes.TEXT, allowNull: true }, // NAC device-info (JSON), lazy
 }, { timestamps: false });
 sequelize.sync({ alter: true })
     .then(() => console.log(`[lb] DB synced at ${DB_PATH}`))
@@ -196,6 +228,30 @@ app.get('/Session/:id/2fa', async (req, res) => {
     } catch (error) {
         console.error('[lb] 2fa failed:', error.message);
         res.status(502).json({ message: 'Error generating 2FA code', error: error.message });
+    }
+});
+
+// --- NAC device-info: NAS imzalayan (nac-serve) için ham cihaz bilgisi ---
+// GET /Session/:id/device-info -> { serial, mlb, rom, mac, platform_uuid, boot_uuid }
+// Session başına BİR kez üretilir + DB'de saklanır (boot_uuid sabit kalmalı:
+// kbjfrfpoJU=encrypt(boot_uuid) ona bağlı). anisette-native encrypt YAPMAZ.
+app.get('/Session/:id/device-info', async (req, res) => {
+    try {
+        const session = await Anisettes.findOne({ where: { id: req.params.id } });
+        if (!session) return res.status(404).json({ message: 'Session not found' });
+        let di = null;
+        if (session.nac_device_info) {
+            try { di = JSON.parse(session.nac_device_info); } catch (_) { di = null; }
+        }
+        if (!di) {
+            di = makeNacDeviceInfo();
+            session.nac_device_info = JSON.stringify(di);
+            try { await session.save(); } catch (_) {}
+        }
+        res.json(di);
+    } catch (error) {
+        console.error('[lb] device-info failed:', error.message);
+        res.status(502).json({ message: 'Error generating device info', error: error.message });
     }
 });
 
