@@ -128,6 +128,25 @@ Json process_request(adi::Machine &machine, const adi::Checkpoint &checkpoint,
       throw std::runtime_error(error);
 
     machine.switch_device(checkpoint, state.host_uuid, std::move(state.fs));
+
+    // op:"2fa" -> OFFLINE 2FA doğrulama kodu. dsid = HESABIN gerçek DSID'si (DsPrsId).
+    // adi_pb o DSID için provision/sync edilmiş olmalı; değilse ADI hata döndürür.
+    if (request.contains("op") && request.at("op").is_string() &&
+        request.at("op").get<std::string>() == "2fa") {
+      if (!request.contains("dsid"))
+        throw std::runtime_error("2fa requires integer dsid (account DsPrsId)");
+      const auto &dv = request.at("dsid");
+      std::int64_t dsid;
+      if (dv.is_number_integer())
+        dsid = dv.get<std::int64_t>();
+      else if (dv.is_string())
+        dsid = std::stoll(dv.get<std::string>());
+      else
+        throw std::runtime_error("dsid must be an integer or numeric string");
+      std::uint32_t code = machine.generate_2fa_code(dsid);
+      return Json{{"ok", true}, {"code", code}};
+    }
+
     auto [mid, otp] = machine.request_otp();
     auto rinfo = machine.routing();
     return Json{{"ok", true},

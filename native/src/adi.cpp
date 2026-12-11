@@ -21,6 +21,7 @@ constexpr std::uint32_t OP_CANCEL_PROVISIONING = 0x55a637c0;
 constexpr std::uint32_t OP_GET_ROUTING = 0x85fe63b0;
 constexpr std::uint32_t OP_REQUEST_OTP = 0xcfe0b46a;
 constexpr std::uint32_t OP_SET_ROUTING = 0x632b8d6e;
+constexpr std::uint32_t OP_GEN_2FA_CODE = 0x385b2ce8; // Gen2FACode (os-findmy-e MAGIC)
 constexpr std::int32_t ADI_ERR_NOT_PROVISIONED = -45061;
 
 void put_be32(std::vector<std::uint8_t> &v, std::uint32_t x) {
@@ -264,6 +265,18 @@ Machine::request_otp() {
   if (mid.empty() || otp.empty() || p != end)
     throw std::runtime_error("invalid OTP response");
   return {mid, otp};
+}
+
+// 2FA doğrulama kodu (offline). Body = HESABIN gerçek DSID'si (8-bayt BE), -2 DEĞİL.
+// Reply ilk 4 bayt = u32 BE kod (os-findmy-e generate_2fa_code ile birebir).
+std::uint32_t Machine::generate_2fa_code(std::int64_t ds_id) {
+  std::vector<std::uint8_t> body;
+  put_be64(body, static_cast<std::uint64_t>(ds_id));
+  auto bytes = must(*this, OP_GEN_2FA_CODE, body);
+  if (bytes.size() < 4)
+    throw std::runtime_error("truncated 2FA response");
+  return (std::uint32_t(bytes[0]) << 24) | (std::uint32_t(bytes[1]) << 16) |
+         (std::uint32_t(bytes[2]) << 8) | bytes[3];
 }
 
 bool generate_headers(const std::string &binary_path,

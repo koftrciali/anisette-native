@@ -52,6 +52,10 @@ public:
   void set_routing(std::uint64_t routing);
   // (mid, otp) ham baytlar — OP_REQUEST_OTP. MD-M=base64(mid), MD=base64(otp).
   std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>> request_otp();
+  // 2FA doğrulama kodu (OFFLINE) — OP_GEN_2FA_CODE. ds_id = HESABIN gerçek DSID'si
+  // (DSID=-2 generic DEĞİL). Makine o DSID için provision/sync edilmiş olmalı; aksi
+  // halde ADI hata döndürür. Dönen: u32 kod (ör. 6 haneli doğrulama kodu).
+  std::uint32_t generate_2fa_code(std::int64_t ds_id);
 
   // --- import handler yardımcıları (stubs.cpp ve xpc.cpp bunları kullanır) ---
   // Guest belleği doğrudan erişilebilir (MAP_FIXED). Hata sınır-dışı erişimde
